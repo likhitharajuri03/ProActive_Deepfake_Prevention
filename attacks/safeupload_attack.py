@@ -150,6 +150,14 @@ class SafeUploadAttack:
                     if delta_leaf.grad is not None:
                         grad_accum = grad_accum + delta_leaf.grad.detach().clone()
 
+                    # ── Aggressive Memory Cleanup ─────────────────────────
+                    # Free tensors immediately to keep VRAM and RAM spikes low
+                    # This is crucial for running K=8, EOT=3 on 4GB GPUs
+                    del total_loss, loss, tv_loss, mse_loss, crop, x_adv, delta_leaf
+                    import gc
+                    gc.collect()
+                    torch.cuda.empty_cache()
+
             # ── MCA variance reduction: average over K*eot grads ───────
             n_total = max(n_backward, 1)
             grad    = grad_accum / n_total
@@ -186,7 +194,7 @@ class SafeUploadAttack:
 
         ssim_v, psnr_v = self._compute_quality(x_orig, x_protected)
         linf = best_delta.abs().max().item() * 255
-        print(f"  SSIM={ssim_v:.4f}  PSNR={psnr_v:.2f}dB  L∞={linf:.2f}/255")
+        print(f"  SSIM={ssim_v:.4f}  PSNR={psnr_v:.2f}dB  Linf={linf:.2f}/255")
 
         return protected_np, delta_np
 
